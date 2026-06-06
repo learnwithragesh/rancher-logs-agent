@@ -1,0 +1,93 @@
+@startuml agent-architecture
+' RCA Agent — end-to-end runtime flow (architecture)
+' Render:  plantuml docs/agent-architecture.puml      (needs Java + Graphviz)
+'   or paste into https://www.plantuml.com/plantuml
+title RCA Agent — designer-server logs — runtime flow
+
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 12
+skinparam BoxPadding 12
+
+actor "Operator\n(SRE)" as user
+
+box "This project (Python)" #F4F8FF
+    participant "Entry point\nagent.py (REPL) /\nask.py (one-shot)" as app
+    participant "logs MCP server\n(in-process,\ncreate_sdk_mcp_server)" as mcp
+end box
+
+participant "claude-agent-sdk\nquery() / ClaudeSDKClient" as sdk
+participant "bundled Claude Code CLI" as cli
+participant "Claude model" as model
+participant "Built-in tools\nRead / Grep / Glob\n(cwd = LOG_DIR)" as builtin
+database "Log files\nD:\\Rancher-Logs\\Logs\\\n3 replica *.log (JSON lines)" as logs
+
+== Startup ==
+user -> app : run + type question at ``rca>``
+activate app
+note right of app
+  Builds ClaudeAgentOptions:
+  • system_prompt (SRE/RCA persona + log-shape facts)
+  • mcp_servers = { logs: log_server }
+  • allowed_tools = Read, Grep, Glob,
+      mcp__logs__{list_logs, error_summary, get_trace,
+                  parse_logs, slow_flows, status_breakdown}
+  • disallowed = Write, Edit, Bash, NotebookEdit  (read-only)
+  • cwd = LOG_DIR,  permission_mode = acceptEdits
+end note
+
+app -> sdk : query(prompt, options)
+activate sdk
+sdk -> cli : spawn / drive subprocess
+activate cli
+note right of cli
+  Auth: inherits the local Claude
+  subscription login — no API key.
+  (Works here; unsupported per docs.)
+end note
+cli -> model : system prompt + user question + tool catalog
+activate model
+
+== Reason ↔ act loop ==
+loop until model has enough evidence
+    alt discover a custom tool's schema
+        model -> sdk : ToolSearch("select:mcp__logs__…")
+        sdk --> model : tool JSON schema(s)
+    end
+
+    alt computed analysis (custom logs tool)
+        model -> sdk : tool_use  e.g. slow_flows(min_ms=1000)
+        sdk -> mcp : dispatch in-process call
+        activate mcp
+        mcp -> logs : read + parse JSON-line events
+        logs --> mcp : matching events
+        mcp --> sdk : text result (ranked table / matrix / trace)
+        deactivate mcp
+        sdk --> model : tool_result
+    else exact lines / stack traces (built-ins)
+        model -> sdk : tool_use  Grep / Read / Glob
+        sdk -> builtin : run within cwd = LOG_DIR
+        builtin -> logs : scan files
+        logs --> builtin : lines
+        builtin --> sdk : matches
+        sdk --> model : tool_result
+    end
+end
+
+== Answer ==
+model --> cli : final answer (streamed text blocks)
+deactivate model
+cli --> sdk : assistant + ResultMessage
+deactivate cli
+sdk --> app : stream blocks (text + [tool: …] markers)
+deactivate sdk
+app -> user : print RCA (evidence-cited; UTF-8 stdout)
+deactivate app
+
+note across
+  Read-only by construction: no Write/Edit/Bash. Every claim is tied to
+  transactionId / flow / timing / status from the logs. rest-new / mixedflow
+  step timings let the agent attribute latency to an upstream backend vs. designer-server.
+end note
+@enduml
