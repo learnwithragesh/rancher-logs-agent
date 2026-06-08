@@ -10,7 +10,7 @@ errors and latency, and explains likely root causes with evidence.
 | File | Purpose |
 |------|---------|
 | `config.py` | Log directory, model. Override via env (`RCA_LOG_DIR`, `RCA_MODEL`). |
-| `log_tools.py` | Custom in-process MCP tools (6): `list_logs`, `error_summary`, `get_trace`, `parse_logs`, `slow_flows`, `status_breakdown`. |
+| `log_tools/` | Custom in-process MCP tools package — one module per tool + `_common.py` helpers; `__init__.py` wires them into the `logs` MCP server and exports `log_server` / `TOOL_NAMES`. |
 | `agent.py` | Interactive CLI (`ClaudeSDKClient`) with the SRE system prompt. |
 | `ask.py` | One-shot / scriptable query. |
 | `verify.py` | Offline smoke test (no LLM/auth) with oracle assertions. |

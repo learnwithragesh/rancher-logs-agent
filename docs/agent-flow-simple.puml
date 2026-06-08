@@ -1,0 +1,36 @@
+@startuml agent-flow-simple
+' RCA Agent — simple high-level flow
+' Render:  java -jar plantuml.jar docs/agent-flow-simple.puml
+'   or paste into https://www.plantuml.com/plantuml
+title RCA Agent — high-level flow
+
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F4F8FF
+skinparam ActivityBorderColor #4A78B5
+skinparam ActivityDiamondBackgroundColor #FFF6E0
+
+start
+:Operator asks a question
+(e.g. "which flows are slowest?");
+:Agent sends it to Claude
+with the SRE system prompt;
+
+repeat
+  :Claude decides the next step;
+  if (need computed analysis?) then (yes)
+    :call a logs tool
+    (slow_flows, status_breakdown,
+     get_trace, error_summary, ...);
+  else (exact lines)
+    :Grep / Read the log files;
+  endif
+  :read JSON-line events
+  from the 3 replica logs;
+repeat while (enough evidence?) is (no)
+->yes;
+
+:Write the root-cause answer
+(cite txn / flow / timing / status);
+:Print to the operator;
+stop
+@enduml
