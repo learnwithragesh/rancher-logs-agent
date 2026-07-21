@@ -1,0 +1,5 @@
+# Web backend deps (in addition to the root requirements.txt / claude-agent-sdk).
+# These are already present in the project .venv.
+starlette
+uvicorn
+sse-starlette

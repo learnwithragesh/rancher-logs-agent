@@ -7,6 +7,10 @@ __pycache__/
 build/
 dist/
 
+# --- Node / web frontend ---
+node_modules/
+web/frontend/dist/
+
 # --- Virtual environment ---
 .venv/
 venv/
